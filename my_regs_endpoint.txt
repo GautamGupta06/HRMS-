@@ -1,0 +1,15 @@
+router.get('/my-regularizations', verifyToken, async (req, res) => {
+  try {
+    const regs = await AttendanceRegularization.find({
+      company: req.user.company,
+      employee: req.user.id
+    }).sort({ date: -1 });
+    res.status(200).json(regs);
+  } catch (err) {
+    console.error('My regularizations fetch error', err);
+    res.status(500).json({
+      message: 'Unable to fetch regularization requests.'
+    });
+  }
+});
+

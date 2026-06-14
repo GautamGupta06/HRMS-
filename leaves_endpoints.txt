@@ -1,0 +1,103 @@
+// 📅 7. GET: UNIFIED CALENDAR DATA (Leaves + Holidays)
+// ==========================================
+router.get('/calendar', verifyToken, async (req, res) => {
+  try {
+    const {
+      start,
+      end
+    } = req.query; // optional date bounds
+    const company = req.user.company;
+    let leaveQuery = {
+      company,
+      status: 'Approved'
+    };
+    let holidayQuery = {
+      company,
+      isActive: true
+    };
+    if (start && end) {
+      leaveQuery.$or = [{
+        startDate: {
+          $gte: start,
+          $lte: end
+        }
+      }, {
+        endDate: {
+          $gte: start,
+          $lte: end
+        }
+      }];
+      holidayQuery.date = {
+        $gte: start,
+        $lte: end
+      };
+    }
+    const [leaves, holidays] = await Promise.all([Leave.find({
+      ...leaveQuery,
+      company: req.user.company
+    }).populate('employeeId', 'name empId department'), Holiday.find({
+      ...holidayQuery,
+      company: req.user.company
+    })]);
+    const calendarEvents = [];
+
+    // Format leaves as events
+    leaves.forEach(leave => {
+      if (!leave.employeeId) return;
+      calendarEvents.push({
+        id: `leave_${leave._id}`,
+        title: `${leave.employeeId.name} - ${leave.type}`,
+        start: new Date(leave.startDate),
+        end: new Date(new Date(leave.endDate).getTime() + 86400000),
+        // add 1 day for inclusive UI rendering
+        type: 'leave',
+        resource: leave
+      });
+    });
+
+    // Format holidays as events
+    holidays.forEach(holiday => {
+      calendarEvents.push({
+        id: `holiday_${holiday._id}`,
+        title: `🎉 ${holiday.name}`,
+        start: new Date(holiday.date),
+        end: new Date(new Date(holiday.date).getTime() + 86400000),
+        // add 1 day
+        type: 'holiday',
+        resource: holiday
+      });
+    });
+    res.status(200).json(calendarEvents);
+  } catch (err) {
+    console.error("Error fetching calendar events:", err);
+    res.status(500).json({
+      message: "Failed to load calendar events."
+    });
+  }
+});
+
+// ==========================================
+// 🚀 7. DELETE: CANCEL LEAVE REQUEST
+// ==========================================
+router.delete('/:leaveId', verifyToken, async (req, res) => {
+  try {
+    const leave = await Leave.findById(req.params.leaveId);
+    if (!leave) return res.status(404).json({ message: "Leave request not found." });
+    
+    // Check if user is the request owner
+    if (leave.employeeId.toString() !== req.user.id) {
+      return res.status(403).json({ message: "Access Denied: You cannot cancel this leave request." });
+    }
+    
+    // Can only cancel pending requests
+    if (leave.status !== 'Pending') {
+      return res.status(400).json({ message: "Only pending leave requests can be cancelled." });
+    }
+    
+    await Leave.findByIdAndDelete(req.params.leaveId);
+    res.status(200).json({ message: "Leave request cancelled successfully." });
+  } catch (err) {
+    res.status(500).json({ message: "Failed to cancel leave request: " + err.message });
+  }
+});
+

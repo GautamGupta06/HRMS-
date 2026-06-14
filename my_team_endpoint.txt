@@ -1,0 +1,50 @@
+// ==========================================
+// 👥 GET: FETCH MY TEAM (DEPARTMENT PEERS) FOR LOGGED EMPLOYEE
+// ==========================================
+router.get('/my-team', verifyToken, async (req, res) => {
+  try {
+    const employee = await Employee.findById(req.user.id);
+    if (!employee) return res.status(404).json({ message: "Employee not found." });
+
+    let team = [];
+
+    if (employee.assignedLeader) {
+      // 1. Fetch the Team Leader
+      const leader = await Employee.findById(employee.assignedLeader, 'name email role positionLevel profilePhoto');
+      if (leader) {
+        team.push({
+          ...leader.toObject(),
+          isLeader: true // Flag to show leader status on frontend
+        });
+      }
+
+      // 2. Fetch peers who report to the same Team Leader
+      const peers = await Employee.find({
+        company: req.user.company,
+        assignedLeader: employee.assignedLeader,
+        _id: { $ne: req.user.id },
+        status: 'Active'
+      }, 'name email role positionLevel profilePhoto');
+
+      team = [...team, ...peers];
+    } else {
+      // If employee does not have an assigned leader, they might be the leader.
+      // Fetch all employees reporting directly to them.
+      const reports = await Employee.find({
+        company: req.user.company,
+        assignedLeader: req.user.id,
+        status: 'Active'
+      }, 'name email role positionLevel profilePhoto');
+
+      team = reports.map(r => ({
+        ...r.toObject(),
+        isReport: true
+      }));
+    }
+
+    res.json(team);
+  } catch (err) {
+    res.status(500).json({ message: "Error fetching team members", error: err.message });
+  }
+});
+

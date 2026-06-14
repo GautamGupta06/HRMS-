@@ -1,0 +1,8 @@
+{
+    "git.autofetch":  false,
+    "git.enableSmartCommit":  false,
+    "git.postCommitCommand":  "none",
+    "git.confirmSync":  true,
+    "git.autoStash":  false,
+    "todo-tree.ripgrep":  "C:\\Users\\sg086\\AppData\\Local\\Programs\\ripgrep\\ripgrep-15.1.0-x86_64-pc-windows-msvc\\rg.exe"
+}
